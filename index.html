@@ -1194,21 +1194,34 @@ jsonInput.addEventListener("change", async e => {
       });
     }
 
-    if (!confirm(
-      `${restored.length}件のアルバムを読み込みます。\n` +
-      "現在のアルバムに追加しますか？"
-    )) {
-      return;
-    }
+    // 現在のDBをJSONの内容で置き換える
+  if (!confirm(
+    `${restored.length}件のアルバムを読み込みます。\n\n` +
+    "現在保存されているアルバムはすべて削除され、" +
+    "JSONの内容に置き換えられます。\n\n" +
+    "よろしいですか？"
+  )) {
+    return;
+  }
 
-    // 一括トランザクションで保存
-    await runTransaction("readwrite", store => {
-      restored.forEach(album => store.put(album));
+  // IndexedDBを一括更新
+  await runTransaction("readwrite", store => {
+
+    // 既存アルバムをすべて削除
+    store.clear();
+
+    // JSONから復元したアルバムを保存
+    restored.forEach(album => {
+      store.put(album);
     });
 
-    await loadAlbums();
+  });
 
-    alert("JSONの読み込みが完了しました。");
+  // 更新後のDBを読み込む
+  await loadAlbums();
+
+  alert("JSONの内容でデータベースを置き換えました。");
+
   } catch (error) {
     alert(`JSON読み込みに失敗しました。\n${error.message}`);
     console.error(error);
