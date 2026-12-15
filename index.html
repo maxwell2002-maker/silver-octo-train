@@ -433,6 +433,44 @@ function openDeletePhotos(photo) {
 }
 
 
+async function createThumbnail(file) {
+
+  const bitmap = await createImageBitmap(file);
+
+  const maxWidth = 300;
+  const maxHeight = 300;
+
+  const ratio = Math.min(
+    maxWidth / bitmap.width,
+    maxHeight / bitmap.height,
+    1
+  );
+
+  const width = Math.round(bitmap.width * ratio);
+  const height = Math.round(bitmap.height * ratio);
+
+  const canvas = document.createElement("canvas");
+
+  canvas.width = width;
+  canvas.height = height;
+
+  const ctx = canvas.getContext("2d");
+
+  ctx.drawImage(bitmap, 0, 0, width, height);
+
+  bitmap.close();
+
+  return new Promise(resolve => {
+
+    canvas.toBlob(
+      blob => resolve(blob),
+      "image/jpeg",
+      0.75
+    );
+
+  });
+}
+
 // 写真削除画面を閉じる
 function closeDeletePhotos() {
 
@@ -652,23 +690,34 @@ fileInput.addEventListener("change", async e => {
 
   if (files.length === 0) return;
 
-  const album = {
-    id: createID(),
-    createdAt: Date.now(),
-    title: nextAlbumTitle(),
-    files,
-    thumbnailPosition: "center"
-};  
-
   try {
+
+    // サムネイル用の縮小画像を生成
+    const thumbnail = await createThumbnail(files[0]);
+
+    const album = {
+      id: createID(),
+      createdAt: Date.now(),
+      title: nextAlbumTitle(),
+      files,
+      thumbnail,
+      thumbnailPosition: "center"
+    };
+
     await saveAlbum(album);
+
+    // 新しいアルバムを先頭に追加
     photos.unshift(album);
+
     renderCards();
+
   } catch (error) {
-    alert("写真の保存に失敗しました。保存容量を確認してください。");
+    alert("写真の保存に失敗しました。");
     console.error(error);
   }
 });
+
+
 
 document.getElementById("addBtn").onclick = () => {
   fileInput.click();
@@ -748,7 +797,9 @@ function renderCards() {
     img.className =
       `thumb pos-${photo.thumbnailPosition || "center"}`;
 
-    const url = URL.createObjectURL(photo.files[0]);
+    const url = URL.createObjectURL(
+      photo.thumbnail || photo.files[0]
+    );
     thumbnailURLs.push(url);
     img.src = url;
     img.alt = photo.title;
