@@ -1203,24 +1203,32 @@ function clearStore(storeName) {
 
 
 // JSONを少しずつ読み取り、アルバムを取り出す
+// JSONをアルバム単位で読み込む（走査位置保持版）
 async function* readAlbumsFromJSON(file) {
+
   const chunkSize = 1024 * 1024;
   const decoder = new TextDecoder("utf-8", { fatal: true });
 
   let buffer = "";
   let position = 0;
+
   let started = false;
   let finished = false;
+
+  let scanIndex = 0;
+  let objectStart = -1;
 
   let inString = false;
   let escaped = false;
   let depth = 0;
-  let objectStart = -1;
 
-  // albums配列の開始位置を検出する
-  // 現在のバックアップ形式のヘッダーを対象とする
   while (position < file.size) {
-    const chunk = file.slice(position, position + chunkSize);
+
+    const chunk = file.slice(
+      position,
+      position + chunkSize
+    );
+
     position += chunk.size;
 
     buffer += decoder.decode(
@@ -1229,13 +1237,15 @@ async function* readAlbumsFromJSON(file) {
     );
 
     if (!started) {
+
       const match = /"albums"\s*:\s*\[/.exec(buffer);
 
       if (!match) {
-        // ヘッダーが極端に長い場合は中断
+
         if (buffer.length > 1024 * 1024) {
           throw new Error("albums配列が見つかりません。");
         }
+
         continue;
       }
 
@@ -1249,69 +1259,98 @@ async function* readAlbumsFromJSON(file) {
       }
 
       buffer = buffer.slice(match.index + match[0].length);
+
       started = true;
+      scanIndex = 0;
     }
 
-    let i = 0;
+    while (scanIndex < buffer.length) {
 
-    while (i < buffer.length) {
-      const ch = buffer[i];
+      const ch = buffer[scanIndex];
 
       if (objectStart === -1) {
+
         if (ch === "{") {
-          objectStart = i;
+
+          objectStart = scanIndex;
           depth = 1;
           inString = false;
           escaped = false;
+
         } else if (ch === "]") {
+
           finished = true;
           break;
+
         } else if (
           ch !== "," &&
           !/\s/.test(ch)
         ) {
+
           throw new Error("JSON配列の構造が不正です。");
+
         }
+
       } else if (inString) {
+
         if (escaped) {
           escaped = false;
+
         } else if (ch === "\\") {
           escaped = true;
+
         } else if (ch === '"') {
           inString = false;
         }
+
       } else {
+
         if (ch === '"') {
+
           inString = true;
+
         } else if (ch === "{" || ch === "[") {
+
           depth++;
+
         } else if (ch === "}" || ch === "]") {
+
           depth--;
 
           if (depth === 0) {
-            const albumText = buffer.slice(objectStart, i + 1);
+
+            const albumText = buffer.slice(
+              objectStart,
+              scanIndex + 1
+            );
+
             const album = JSON.parse(albumText);
 
-            buffer = buffer.slice(i + 1);
-            i = 0;
+            buffer = buffer.slice(scanIndex + 1);
+
+            scanIndex = 0;
             objectStart = -1;
 
             yield album;
+
             continue;
           }
         }
       }
 
-      i++;
+      scanIndex++;
     }
 
     if (finished) break;
 
-    if (objectStart >= 0) {
+    // 読み込み済みの部分だけを削除
+    if (objectStart > 0) {
+
       buffer = buffer.slice(objectStart);
+
+      scanIndex -= objectStart;
+
       objectStart = 0;
-    } else {
-      buffer = "";
     }
   }
 
