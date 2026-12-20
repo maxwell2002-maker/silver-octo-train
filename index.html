@@ -597,25 +597,18 @@ albumFileInput.addEventListener("change", async e => {
 
 
 // IndexedDBを開く
-const TEMP_STORE_NAME = "importAlbums";
-
 function openDB() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 2);
+    const request = indexedDB.open(DB_NAME, 1);
 
     request.onupgradeneeded = e => {
       const database = e.target.result;
 
       if (!database.objectStoreNames.contains(STORE_NAME)) {
-        database.createObjectStore(STORE_NAME, {
-          keyPath: "id"
-        });
-      }
-
-      if (!database.objectStoreNames.contains(TEMP_STORE_NAME)) {
-        database.createObjectStore(TEMP_STORE_NAME, {
-          keyPath: "id"
-        });
+        database.createObjectStore(
+          STORE_NAME,
+          { keyPath: "id" }
+        );
       }
     };
 
@@ -625,8 +618,6 @@ function openDB() {
     };
 
     request.onerror = () => reject(request.error);
-    request.onblocked = () =>
-      reject(new Error("他のタブでデータベースが使用されています。"));
   });
 }
 
@@ -1132,323 +1123,24 @@ document.getElementById("importBtn").onclick = () => {
 };
 
 // Base64をFileに戻す
-function dataURLToFile(dataURL, name, lastModified) {
-  if (
-    typeof dataURL !== "string" ||
-    !dataURL.startsWith("data:image/")
-  ) {
+async function dataURLToFile(dataURL, name, lastModified) {
+  if (typeof dataURL !== "string" ||
+      !dataURL.startsWith("data:image/")) {
     throw new Error("画像データの形式が不正です。");
   }
 
-  const comma = dataURL.indexOf(",");
-  if (comma < 0) {
-    throw new Error("画像データが不正です。");
-  }
+  const response = await fetch(dataURL);
+  const blob = await response.blob();
 
-  const header = dataURL.slice(0, comma);
-  if (!/;base64$/i.test(header)) {
-    throw new Error("Base64形式ではありません。");
-  }
-
-  const type = header.slice(5, -7);
-  const base64 = dataURL.slice(comma + 1);
-
-  const chunks = [];
-  const chunkSize = 32768;
-
-  for (let i = 0; i < base64.length; i += chunkSize) {
-    const binary = atob(base64.slice(i, i + chunkSize));
-    const bytes = new Uint8Array(binary.length);
-
-    for (let j = 0; j < binary.length; j++) {
-      bytes[j] = binary.charCodeAt(j);
+  return new File(
+    [blob],
+    name || "image",
+    {
+      type: blob.type,
+      lastModified: lastModified || Date.now()
     }
-
-    chunks.push(bytes);
-  }
-
-  return new File(chunks, name || "image", {
-    type,
-    lastModified: lastModified || Date.now()
-  });
-}
-
-
-// 指定ストアへの保存
-function saveToStore(storeName, album) {
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(storeName, "readwrite");
-
-    tx.objectStore(storeName).put(album);
-
-    tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error);
-  });
-}
-
-
-// 指定ストアの削除
-function clearStore(storeName) {
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(storeName, "readwrite");
-
-    tx.objectStore(storeName).clear();
-
-    tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error);
-  });
-}
-
-
-// JSONを少しずつ読み取り、アルバムを取り出す
-// JSONをアルバム単位で読み込む（走査位置保持版）
-async function* readAlbumsFromJSON(file) {
-
-  const chunkSize = 1024 * 1024;
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-
-  let buffer = "";
-  let position = 0;
-
-  let started = false;
-  let finished = false;
-
-  let scanIndex = 0;
-  let objectStart = -1;
-
-  let inString = false;
-  let escaped = false;
-  let depth = 0;
-
-  while (position < file.size) {
-
-    const chunk = file.slice(
-      position,
-      position + chunkSize
-    );
-
-    position += chunk.size;
-
-    buffer += decoder.decode(
-      await chunk.arrayBuffer(),
-      { stream: true }
-    );
-
-    if (!started) {
-
-      const match = /"albums"\s*:\s*\[/.exec(buffer);
-
-      if (!match) {
-
-        if (buffer.length > 1024 * 1024) {
-          throw new Error("albums配列が見つかりません。");
-        }
-
-        continue;
-      }
-
-      const header = buffer.slice(0, match.index);
-
-      if (
-        !/"format"\s*:\s*"PhotoManagerBackup"/.test(header) ||
-        !/"version"\s*:\s*1\b/.test(header)
-      ) {
-        throw new Error("対応していないバックアップ形式です。");
-      }
-
-      buffer = buffer.slice(match.index + match[0].length);
-
-      started = true;
-      scanIndex = 0;
-    }
-
-    while (scanIndex < buffer.length) {
-
-      const ch = buffer[scanIndex];
-
-      if (objectStart === -1) {
-
-        if (ch === "{") {
-
-          objectStart = scanIndex;
-          depth = 1;
-          inString = false;
-          escaped = false;
-
-        } else if (ch === "]") {
-
-          finished = true;
-          break;
-
-        } else if (
-          ch !== "," &&
-          !/\s/.test(ch)
-        ) {
-
-          throw new Error("JSON配列の構造が不正です。");
-
-        }
-
-      } else if (inString) {
-
-        if (escaped) {
-          escaped = false;
-
-        } else if (ch === "\\") {
-          escaped = true;
-
-        } else if (ch === '"') {
-          inString = false;
-        }
-
-      } else {
-
-        if (ch === '"') {
-
-          inString = true;
-
-        } else if (ch === "{" || ch === "[") {
-
-          depth++;
-
-        } else if (ch === "}" || ch === "]") {
-
-          depth--;
-
-          if (depth === 0) {
-
-            const albumText = buffer.slice(
-              objectStart,
-              scanIndex + 1
-            );
-
-            const album = JSON.parse(albumText);
-
-            buffer = buffer.slice(scanIndex + 1);
-
-            scanIndex = 0;
-            objectStart = -1;
-
-            yield album;
-
-            continue;
-          }
-        }
-      }
-
-      scanIndex++;
-    }
-
-    if (finished) break;
-
-    // 読み込み済みの部分だけを削除
-    if (objectStart > 0) {
-
-      buffer = buffer.slice(objectStart);
-
-      scanIndex -= objectStart;
-
-      objectStart = 0;
-    }
-  }
-
-  if (!started || !finished) {
-    throw new Error("JSONファイルが途中で終了しています。");
-  }
-}
-
-
-// 復元したアルバムを作成
-function restoreAlbum(item) {
-  if (
-    !Array.isArray(item.files) ||
-    item.files.length === 0
-  ) {
-    throw new Error("写真が含まれていないアルバムがあります。");
-  }
-
-  const files = item.files.map(entry =>
-    dataURLToFile(
-      entry.data,
-      entry.name,
-      entry.lastModified
-    )
   );
-
-  return {
-    id: createID(),
-    title: String(item.title || "アルバム"),
-    thumbnailPosition:
-      ["top", "center", "bottom"].includes(item.thumbnailPosition)
-        ? item.thumbnailPosition
-        : "center",
-    files,
-    createdAt: Number.isFinite(Number(item.createdAt))
-      ? Number(item.createdAt)
-      : Date.now()
-  };
 }
-
-
-// 一時保存データを本番ストアに反映
-function commitImportedAlbums(expectedCount) {
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(
-      [STORE_NAME, TEMP_STORE_NAME],
-      "readwrite"
-    );
-
-    const main = tx.objectStore(STORE_NAME);
-    const temp = tx.objectStore(TEMP_STORE_NAME);
-
-    let copied = 0;
-    let error = null;
-
-    tx.oncomplete = () => resolve(copied);
-
-    tx.onerror = () => {
-      error = tx.error;
-    };
-
-    tx.onabort = () =>
-      reject(error || tx.error || new Error("置き換えに失敗しました。"));
-
-    const countRequest = temp.count();
-
-    countRequest.onsuccess = () => {
-      if (countRequest.result !== expectedCount) {
-        error = new Error("一時保存件数が一致しません。");
-        tx.abort();
-        return;
-      }
-
-      const clearRequest = main.clear();
-
-      clearRequest.onsuccess = () => {
-        const cursorRequest = temp.openCursor();
-
-        cursorRequest.onsuccess = e => {
-          const cursor = e.target.result;
-
-          if (!cursor) {
-            if (copied !== expectedCount) {
-              error = new Error("コピー件数が一致しません。");
-              tx.abort();
-            }
-            return;
-          }
-
-          main.put(cursor.value);
-          copied++;
-          cursor.continue();
-        };
-      };
-    };
-  });
-}
-
 
 // JSON読み込み
 jsonInput.addEventListener("change", async e => {
@@ -1457,75 +1149,82 @@ jsonInput.addEventListener("change", async e => {
 
   if (!file) return;
 
-  const button = document.getElementById("importBtn");
-  button.disabled = true;
-
-  let count = 0;
-  let committed = false;
-
   try {
-    if (!confirm(
-      "JSONを読み込みます。\n\n" +
-      "復元成功後、現在のアルバムをすべて置き換えます。\n" +
-      "よろしいですか？"
-    )) {
-      return;
+    const text = await file.text();
+    const backup = JSON.parse(text);
+
+    if (
+      backup.format !== "PhotoManagerBackup" ||
+      backup.version !== 1 ||
+      !Array.isArray(backup.albums)
+    ) {
+      throw new Error("対応していないバックアップ形式です。");
     }
 
-    button.textContent = "復元準備中...";
+    const restored = [];
 
-    await clearStore(TEMP_STORE_NAME);
+    for (const item of backup.albums) {
+      if (!Array.isArray(item.files) || item.files.length === 0) {
+        throw new Error("写真が含まれていないアルバムがあります。");
+      }
 
-    for await (const item of readAlbumsFromJSON(file)) {
-      const album = restoreAlbum(item);
+      const files = [];
 
-      await saveToStore(TEMP_STORE_NAME, album);
+      for (const entry of item.files) {
+        files.push(
+          await dataURLToFile(
+            entry.data,
+            entry.name,
+            entry.lastModified
+          )
+        );
+      }
 
-      count++;
-      button.textContent = `復元中：${count}件`;
-
-      // 画面更新の機会を作る
-      await new Promise(resolve => setTimeout(resolve, 0));
+      restored.push({
+        id: createID(),
+        title: String(item.title || "アルバム"),
+        thumbnailPosition:
+          ["top", "center", "bottom"].includes(item.thumbnailPosition)
+            ? item.thumbnailPosition
+            : "center",
+        files,
+        createdAt: Number.isFinite(Number(item.createdAt))
+        ? Number(item.createdAt)
+        : Date.now(),
+      });
     }
 
-    if (count === 0) {
-      throw new Error("アルバムがありません。");
-    }
+    // 現在のDBをJSONの内容で置き換える
+  if (!confirm(
+    `${restored.length}件のアルバムを読み込みます。\n\n` +
+    "現在保存されているアルバムはすべて削除され、" +
+    "JSONの内容に置き換えられます。\n\n" +
+    "よろしいですか？"
+  )) {
+    return;
+  }
 
-    button.textContent = "データベース更新中...";
+  // IndexedDBを一括更新
+  await runTransaction("readwrite", store => {
 
-    await commitImportedAlbums(count);
-    committed = true;
+    // 既存アルバムをすべて削除
+    store.clear();
 
-    await clearStore(TEMP_STORE_NAME);
+    // JSONから復元したアルバムを保存
+    restored.forEach(album => {
+      store.put(album);
+    });
 
-    await loadAlbums();
+  });
 
-    alert(
-      `JSONの復元が完了しました。\n` +
-      `アルバム数：${count}件`
-    );
+  // 更新後のDBを読み込む
+  await loadAlbums();
+
+  alert("JSONの内容でデータベースを置き換えました。");
 
   } catch (error) {
+    alert(`JSON読み込みに失敗しました。\n${error.message}`);
     console.error(error);
-
-    alert(
-      "JSON読み込みに失敗しました。\n" +
-      error.name + "\n" +
-      error.message
-    );
-
-    if (committed) {
-      try {
-        await loadAlbums();
-      } catch (reloadError) {
-        console.error(reloadError);
-      }
-    }
-
-  } finally {
-    button.disabled = false;
-    button.textContent = "JSON読み込み";
   }
 });
 
