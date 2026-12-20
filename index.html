@@ -225,29 +225,24 @@ input:focus-visible,
 /* スマホ表示 */
 @media screen and (max-width: 600px) {
 
-  /* アルバムを縦1列にする */
   #cardContainer {
     grid-template-columns: 1fr;
     gap: 15px;
   }
 
-  /* カードを画面幅いっぱいにする */
   .card {
     width: 100%;
   }
 
-  /* サムネイルの高さ */
   .thumb {
     height: 220px;
   }
 
-  /* タイトル */
   .title {
     font-size: 16px;
     padding: 15px 45px 15px 12px;
   }
 
-  /* 三点リーダー */
   .menuBtn {
     font-size: 26px;
   }
@@ -271,9 +266,7 @@ input:focus-visible,
   #searchInput {
     max-width: 100%;
   }
-
 }
-
 </style>
 </head>
 
@@ -376,15 +369,14 @@ function clearThumbnailURLs() {
   thumbnailURLs.length = 0;
 }
 
+
 // 既存アルバムへの写真追加
 function addPhotosToAlbum(photo) {
-
   selectedAlbum = photo;
-
   albumFileInput.value = "";
-
   albumFileInput.click();
 }
+
 
 let deleteTargetAlbum = null;
 let deletePhotoURLs = [];
@@ -400,7 +392,6 @@ const deletePhotoList =
 function openDeletePhotos(photo) {
 
   deleteTargetAlbum = photo;
-
   deletePhotoList.innerHTML = "";
 
   deletePhotoURLs.forEach(url => URL.revokeObjectURL(url));
@@ -426,7 +417,6 @@ function openDeletePhotos(photo) {
     label.appendChild(checkbox);
 
     deletePhotoList.appendChild(label);
-
   });
 
   deleteModal.classList.remove("hidden");
@@ -461,15 +451,14 @@ async function createThumbnail(file) {
   bitmap.close();
 
   return new Promise(resolve => {
-
     canvas.toBlob(
       blob => resolve(blob),
       "image/jpeg",
       0.75
     );
-
   });
 }
+
 
 // 写真削除画面を閉じる
 function closeDeletePhotos() {
@@ -481,7 +470,6 @@ function closeDeletePhotos() {
 
   deletePhotoList.innerHTML = "";
   deleteTargetAlbum = null;
-
 }
 
 
@@ -521,7 +509,6 @@ document.getElementById("confirmDeleteBtn")
 
       if (remainingFiles.length === 0) {
 
-        // 全写真を削除した場合はアルバムごと削除
         await deleteAlbum(album.id);
 
         photos = photos.filter(
@@ -538,22 +525,16 @@ document.getElementById("confirmDeleteBtn")
         await saveAlbum(updated);
 
         Object.assign(album, updated);
-
       }
 
       closeDeletePhotos();
-
       renderCards();
 
     } catch (error) {
-
       alert("写真の削除に失敗しました。");
       console.error(error);
-
     }
-
   };
-
 
 
 // ファイル選択後の処理
@@ -590,16 +571,14 @@ albumFileInput.addEventListener("change", async e => {
 
     selectedAlbum = null;
     albumFileInput.value = "";
-
   }
-
 });
 
 
 // IndexedDBを開く
 function openDB() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
+    const request = indexedDB.open(DB_NAME, 2);
 
     request.onupgradeneeded = e => {
       const database = e.target.result;
@@ -621,9 +600,11 @@ function openDB() {
   });
 }
 
+
 // IndexedDBの操作をPromise化
 function runTransaction(mode, operation) {
   return new Promise((resolve, reject) => {
+
     const tx = db.transaction(STORE_NAME, mode);
     const store = tx.objectStore(STORE_NAME);
 
@@ -643,13 +624,16 @@ function runTransaction(mode, operation) {
   });
 }
 
+
 function saveAlbum(album) {
   return runTransaction("readwrite", store => store.put(album));
 }
 
+
 function deleteAlbum(id) {
   return runTransaction("readwrite", store => store.delete(id));
 }
+
 
 async function loadAlbums() {
 
@@ -667,10 +651,12 @@ async function loadAlbums() {
   renderCards();
 }
 
+
 // IDは削除や復元で重複しないようにする
 function createID() {
   return crypto.randomUUID();
 }
+
 
 function nextAlbumTitle() {
   const numbers = photos.map(photo => {
@@ -681,8 +667,10 @@ function nextAlbumTitle() {
   return `アルバム ${Math.max(0, ...numbers) + 1}`;
 }
 
+
 // 写真追加
 fileInput.addEventListener("change", async e => {
+
   const files = Array.from(e.target.files)
     .filter(file => file.type.startsWith("image/"));
 
@@ -692,7 +680,6 @@ fileInput.addEventListener("change", async e => {
 
   try {
 
-    // サムネイル用の縮小画像を生成
     const thumbnail = await createThumbnail(files[0]);
 
     const album = {
@@ -706,7 +693,6 @@ fileInput.addEventListener("change", async e => {
 
     await saveAlbum(album);
 
-    // 新しいアルバムを先頭に追加
     photos.unshift(album);
 
     renderCards();
@@ -718,15 +704,15 @@ fileInput.addEventListener("change", async e => {
 });
 
 
-
 document.getElementById("addBtn").onclick = () => {
   fileInput.click();
 };
 
+
 // 検索
 searchInput.addEventListener("input", renderCards);
 
-// 件数表示
+
 // 容量を見やすい単位に変換
 function formatSize(bytes) {
   if (bytes < 1024) {
@@ -744,8 +730,10 @@ function formatSize(bytes) {
   return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
 }
 
+
 // 件数・保存容量表示
 async function updateStats() {
+
   const albumCount = photos.length;
 
   const photoCount = photos.reduce(
@@ -756,6 +744,7 @@ async function updateStats() {
   let storageText = "保存容量：取得不可";
 
   try {
+
     const estimate = await navigator.storage.estimate();
 
     storageText =
@@ -771,8 +760,10 @@ async function updateStats() {
     storageText;
 }
 
+
 // カード表示
 function renderCards() {
+
   clearThumbnailURLs();
   cardContainer.innerHTML = "";
 
@@ -787,6 +778,7 @@ function renderCards() {
   );
 
   filtered.forEach(photo => {
+
     const card = document.createElement("div");
     card.className = "card";
     card.tabIndex = 0;
@@ -794,13 +786,16 @@ function renderCards() {
     card.setAttribute("aria-label", `${photo.title}を開く`);
 
     const img = document.createElement("img");
+
     img.className =
       `thumb pos-${photo.thumbnailPosition || "center"}`;
 
     const url = URL.createObjectURL(
       photo.thumbnail || photo.files[0]
     );
+
     thumbnailURLs.push(url);
+
     img.src = url;
     img.alt = photo.title;
 
@@ -817,7 +812,6 @@ function renderCards() {
     menuBtn.setAttribute("aria-label", "アルバムの設定");
     card.appendChild(menuBtn);
 
-    // カードクリック時のみ別タブを開く
     card.addEventListener("click", () => {
       openAlbumTab(photo);
     });
@@ -831,7 +825,6 @@ function renderCards() {
       }
     });
 
-    // 三点リーダーのクリックは親に伝えない
     menuBtn.addEventListener("click", e => {
       e.stopPropagation();
 
@@ -848,16 +841,15 @@ function renderCards() {
 
     cardContainer.appendChild(card);
   });
-
-  
 }
+
 
 // メニュー生成
 function createMenu(card, photo) {
+
   const menu = document.createElement("div");
   menu.className = "menu";
 
-  // メニュー内の操作を親カードに伝えない
   menu.addEventListener("click", e => {
     e.stopPropagation();
   });
@@ -873,6 +865,7 @@ function createMenu(card, photo) {
   ];
 
   actions.forEach(([label, action]) => {
+
     const button = document.createElement("button");
     button.textContent = label;
     button.type = "button";
@@ -884,24 +877,18 @@ function createMenu(card, photo) {
     button.addEventListener("click", async e => {
       e.stopPropagation();
 
-      // 写真を追加
-    if (action === "addPhotos") {
+      if (action === "addPhotos") {
+        addPhotosToAlbum(photo);
+        return;
+      }
 
-    addPhotosToAlbum(photo);
-
-    return;
-    }
-
-
-    // 写真を削除
-    if (action === "deletePhotos") {
-
-    openDeletePhotos(photo);
-
-    return;
-    }
+      if (action === "deletePhotos") {
+        openDeletePhotos(photo);
+        return;
+      }
 
       if (action === "rename") {
+
         const text = prompt("タイトル", photo.title);
 
         if (text === null || !text.trim()) return;
@@ -924,6 +911,7 @@ function createMenu(card, photo) {
       }
 
       if (["top", "center", "bottom"].includes(action)) {
+
         const updated = {
           ...photo,
           thumbnailPosition: action
@@ -942,6 +930,7 @@ function createMenu(card, photo) {
       }
 
       if (action === "delete") {
+
         if (!confirm(`「${photo.title}」を削除しますか？`)) {
           return;
         }
@@ -963,6 +952,7 @@ function createMenu(card, photo) {
   card.appendChild(menu);
 }
 
+
 // メニュー外をクリックしたら閉じる
 document.addEventListener("click", e => {
   if (!e.target.closest(".menu, .menuBtn")) {
@@ -975,7 +965,7 @@ document.addEventListener("click", e => {
 
 // 別タブでアルバム表示
 function openAlbumTab(photo) {
-  // クリック直後に開くことでポップアップ制限を避ける
+
   const tab = window.open("", "_blank");
 
   if (!tab) {
@@ -988,6 +978,7 @@ function openAlbumTab(photo) {
   doc.title = photo.title;
 
   const style = doc.createElement("style");
+
   style.textContent = `
     * { box-sizing: border-box; }
 
@@ -1030,10 +1021,12 @@ function openAlbumTab(photo) {
   const urls = [];
 
   photo.files.forEach(file => {
+
     const img = doc.createElement("img");
     const url = URL.createObjectURL(file);
 
     urls.push(url);
+
     img.src = url;
     img.alt = photo.title;
     img.loading = "lazy";
@@ -1041,7 +1034,6 @@ function openAlbumTab(photo) {
     main.appendChild(img);
   });
 
-  // タブが閉じられたら画像URLを解放
   tab.addEventListener("pagehide", () => {
     urls.forEach(url => URL.revokeObjectURL(url));
   });
@@ -1049,9 +1041,11 @@ function openAlbumTab(photo) {
   doc.close();
 }
 
+
 // Blob/FileをBase64に変換
 function fileToDataURL(file) {
   return new Promise((resolve, reject) => {
+
     const reader = new FileReader();
 
     reader.onload = () => resolve(reader.result);
@@ -1061,15 +1055,20 @@ function fileToDataURL(file) {
   });
 }
 
+
 // JSON保存
 document.getElementById("exportBtn").onclick = async () => {
+
   try {
+
     const albums = [];
 
     for (const photo of photos) {
+
       const files = [];
 
       for (const file of photo.files) {
+
         files.push({
           name: file.name,
           type: file.type,
@@ -1103,6 +1102,7 @@ document.getElementById("exportBtn").onclick = async () => {
     const link = document.createElement("a");
 
     link.href = url;
+
     link.download =
       `photo-backup-${new Date().toISOString().slice(0, 10)}.json`;
 
@@ -1111,21 +1111,27 @@ document.getElementById("exportBtn").onclick = async () => {
     link.remove();
 
     setTimeout(() => URL.revokeObjectURL(url), 60000);
+
   } catch (error) {
     alert("JSON保存に失敗しました。");
     console.error(error);
   }
 };
 
+
 // JSON読み込みボタン
 document.getElementById("importBtn").onclick = () => {
   jsonInput.click();
 };
 
+
 // Base64をFileに戻す
 async function dataURLToFile(dataURL, name, lastModified) {
-  if (typeof dataURL !== "string" ||
-      !dataURL.startsWith("data:image/")) {
+
+  if (
+    typeof dataURL !== "string" ||
+    !dataURL.startsWith("data:image/")
+  ) {
     throw new Error("画像データの形式が不正です。");
   }
 
@@ -1142,14 +1148,17 @@ async function dataURLToFile(dataURL, name, lastModified) {
   );
 }
 
+
 // JSON読み込み
 jsonInput.addEventListener("change", async e => {
+
   const file = e.target.files[0];
   jsonInput.value = "";
 
   if (!file) return;
 
   try {
+
     const text = await file.text();
     const backup = JSON.parse(text);
 
@@ -1164,6 +1173,7 @@ jsonInput.addEventListener("change", async e => {
     const restored = [];
 
     for (const item of backup.albums) {
+
       if (!Array.isArray(item.files) || item.files.length === 0) {
         throw new Error("写真が含まれていないアルバムがあります。");
       }
@@ -1171,6 +1181,7 @@ jsonInput.addEventListener("change", async e => {
       const files = [];
 
       for (const entry of item.files) {
+
         files.push(
           await dataURLToFile(
             entry.data,
@@ -1183,56 +1194,62 @@ jsonInput.addEventListener("change", async e => {
       restored.push({
         id: createID(),
         title: String(item.title || "アルバム"),
+
         thumbnailPosition:
           ["top", "center", "bottom"].includes(item.thumbnailPosition)
             ? item.thumbnailPosition
             : "center",
+
         files,
+
         createdAt: Number.isFinite(Number(item.createdAt))
-        ? Number(item.createdAt)
-        : Date.now(),
+          ? Number(item.createdAt)
+          : Date.now(),
       });
     }
 
     // 現在のDBをJSONの内容で置き換える
-  if (!confirm(
-    `${restored.length}件のアルバムを読み込みます。\n\n` +
-    "現在保存されているアルバムはすべて削除され、" +
-    "JSONの内容に置き換えられます。\n\n" +
-    "よろしいですか？"
-  )) {
-    return;
-  }
+    if (!confirm(
+      `${restored.length}件のアルバムを読み込みます。\n\n` +
+      "現在保存されているアルバムはすべて削除され、" +
+      "JSONの内容に置き換えられます。\n\n" +
+      "よろしいですか？"
+    )) {
+      return;
+    }
 
-  // IndexedDBを一括更新
-  await runTransaction("readwrite", store => {
+    // IndexedDBを一括更新
+    await runTransaction("readwrite", store => {
 
-    // 既存アルバムをすべて削除
-    store.clear();
+      // 既存アルバムをすべて削除
+      store.clear();
 
-    // JSONから復元したアルバムを保存
-    restored.forEach(album => {
-      store.put(album);
+      // JSONから復元したアルバムを保存
+      restored.forEach(album => {
+        store.put(album);
+      });
     });
 
-  });
+    // 更新後のDBを読み込む
+    await loadAlbums();
 
-  // 更新後のDBを読み込む
-  await loadAlbums();
-
-  alert("JSONの内容でデータベースを置き換えました。");
+    alert("JSONの内容でデータベースを置き換えました。");
 
   } catch (error) {
+
     alert(`JSON読み込みに失敗しました。\n${error.message}`);
     console.error(error);
   }
 });
 
+
 // 初期化
 (async function init() {
+
   try {
     await openDB();
     await loadAlbums();
+
   } catch (error) {
     alert("データベースを開けませんでした。");
     console.error(error);
