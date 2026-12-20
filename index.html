@@ -1191,6 +1191,8 @@ jsonInput.addEventListener("change", async e => {
         );
       }
 
+      const thumbnail = await createThumbnail(files[0]);
+
       restored.push({
         id: createID(),
         title: String(item.title || "アルバム"),
@@ -1201,6 +1203,7 @@ jsonInput.addEventListener("change", async e => {
             : "center",
 
         files,
+        thumbnail,
 
         createdAt: Number.isFinite(Number(item.createdAt))
           ? Number(item.createdAt)
